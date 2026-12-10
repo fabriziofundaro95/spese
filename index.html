@@ -1,0 +1,1331 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Piano dei Conti Personale — Gestione Budget Mensile</title>
+  <!-- Tailwind CSS via CDN per layout moderno e responsive -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Font Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* Stile personalizzato per gli slider range per renderli fluidi su desktop e touch */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 999px;
+      background: #e2e8f0;
+    }
+    .dark input[type="range"]::-webkit-slider-runnable-track {
+      background: #334155;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 18px;
+      width: 18px;
+      border-radius: 50%;
+      background: var(--thumb-color, #2563eb);
+      margin-top: -6px;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+      border: 2px solid #ffffff;
+      transition: transform 0.12s ease;
+    }
+    .dark input[type="range"]::-webkit-slider-thumb {
+      border-color: #0f172a;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+    /* Stile stampa pulito */
+    @media print {
+      .no-print {
+        display: none !important;
+      }
+      body {
+        background: #ffffff !important;
+        color: #0f172a !important;
+      }
+      .print-card {
+        box-shadow: none !important;
+        border: 1px solid #cbd5e1 !important;
+        break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 font-sans antialiased transition-colors duration-200 min-h-screen">
+
+  <!-- Toast Notification per feedback senza alert() -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+    <div class="bg-slate-900 dark:bg-slate-800 text-white px-4 py-3 rounded-xl shadow-lg border border-slate-700 flex items-center gap-2.5 text-sm font-medium">
+      <span id="toastIcon" class="text-emerald-400">✓</span>
+      <span id="toastMessage">Salvataggio completato</span>
+    </div>
+  </div>
+
+  <!-- Modale Conferma / Input Personalizzata (sostituisce confirm/prompt) -->
+  <div id="customModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl">
+      <h3 id="modalTitle" class="text-lg font-bold text-slate-900 dark:text-white mb-2">Titolo</h3>
+      <p id="modalDescription" class="text-sm text-slate-600 dark:text-slate-300 mb-4">Descrizione</p>
+      <div id="modalInputWrapper" class="hidden mb-4">
+        <input id="modalInput" type="text" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Es. Gennaio 2027" />
+      </div>
+      <div class="flex justify-end gap-2.5">
+        <button id="modalCancelBtn" type="button" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+          Annulla
+        </button>
+        <button id="modalConfirmBtn" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 transition">
+          Conferma
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modale Aggiungi / Modifica Voce o Categoria -->
+  <div id="itemModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl">
+      <h3 id="itemModalTitle" class="text-lg font-bold text-slate-900 dark:text-white mb-4">Nuova Voce di Spesa</h3>
+      <form id="itemForm" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Nome voce</label>
+          <input id="itemNameInput" type="text" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Es. Abbonamento treno" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Importo (€)</label>
+            <input id="itemValueInput" type="number" min="0" step="1" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" value="20" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Massimo slider (€)</label>
+            <input id="itemMaxInput" type="number" min="10" step="10" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" value="300" />
+          </div>
+        </div>
+        <div class="flex items-center gap-2.5 pt-1">
+          <input id="itemIsSinkingInput" type="checkbox" class="w-4 h-4 rounded text-blue-600 focus:ring-blue-500" />
+          <label for="itemIsSinkingInput" class="text-sm text-slate-700 dark:text-slate-300">È un accantonamento mensile per spese annuali (Salvadanaio)</label>
+        </div>
+        <div class="flex justify-end gap-2.5 pt-2">
+          <button type="button" id="itemModalCancel" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+            Annulla
+          </button>
+          <button type="submit" class="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 transition">
+            Salva voce
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modale Nuova Categoria -->
+  <div id="catModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl">
+      <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-4">Nuova Categoria</h3>
+      <form id="catForm" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Nome categoria</label>
+          <input id="catNameInput" type="text" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Es. Formazione e Libri" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Colore identificativo</label>
+          <div class="flex gap-2.5" id="colorPickerGroup">
+            <button type="button" data-color="#2563eb" class="w-8 h-8 rounded-full bg-blue-600 ring-2 ring-offset-2 ring-blue-600 dark:ring-offset-slate-900"></button>
+            <button type="button" data-color="#16a34a" class="w-8 h-8 rounded-full bg-green-600"></button>
+            <button type="button" data-color="#d97706" class="w-8 h-8 rounded-full bg-amber-600"></button>
+            <button type="button" data-color="#e11d48" class="w-8 h-8 rounded-full bg-rose-600"></button>
+            <button type="button" data-color="#7c3aed" class="w-8 h-8 rounded-full bg-violet-600"></button>
+            <button type="button" data-color="#0891b2" class="w-8 h-8 rounded-full bg-cyan-600"></button>
+          </div>
+        </div>
+        <div class="flex justify-end gap-2.5 pt-2">
+          <button type="button" id="catModalCancel" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+            Annulla
+          </button>
+          <button type="submit" class="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 transition">
+            Crea categoria
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- HEADER & BARRA STRUMENTI -->
+  <header class="sticky top-0 z-30 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold text-lg shadow-sm">
+          €
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white leading-tight">Piano dei Conti Personale</h1>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Salvataggio automatico locale · Pronto per GitHub Pages</p>
+        </div>
+      </div>
+
+      <!-- Controlli Scenari / Mesi e Azioni -->
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="flex items-center bg-slate-100 dark:bg-slate-800 rounded-xl p-1 border border-slate-200 dark:border-slate-700">
+          <select id="scenarioSelect" aria-label="Seleziona scenario o mese" class="bg-transparent text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 px-2.5 py-1.5 rounded-lg focus:outline-none cursor-pointer">
+          </select>
+          <button id="newScenarioBtn" type="button" title="Salva copia come nuovo mese o scenario" class="px-2.5 py-1.5 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:bg-white dark:hover:bg-slate-700 rounded-lg transition">
+            + Mese/Copia
+          </button>
+          <button id="deleteScenarioBtn" type="button" title="Elimina scenario corrente" class="px-2 py-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-white dark:hover:bg-slate-700 rounded-lg transition hidden">
+            ✕
+          </button>
+        </div>
+
+        <!-- Dark mode toggle -->
+        <button id="themeToggle" type="button" aria-label="Cambia tema chiaro/scuro" class="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition">
+          <svg id="sunIcon" class="w-4 h-4 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="5"></circle>
+            <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"></path>
+          </svg>
+          <svg id="moonIcon" class="w-4 h-4 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- CONTENUTO PRINCIPALE -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+
+    <!-- SEZIONE 1: KPI CARDS IN TEMPO REALE -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <!-- Card 1: Risparmio Netto Mensile -->
+      <div id="heroSavingsCard" class="print-card bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm relative overflow-hidden">
+        <div class="flex items-center justify-between mb-1">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Risparmio Netto Mensile</span>
+          <span id="savingsBadge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400">
+            Ottimo
+          </span>
+        </div>
+        <div id="kpiNetSavings" class="text-3xl font-extrabold text-emerald-600 dark:text-emerald-400 tracking-tight mt-1">
+          392 €
+        </div>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-2">
+          Margine libero dopo spese e accantonamenti
+        </p>
+      </div>
+
+      <!-- Card 2: Spese Totali Mensili -->
+      <div class="print-card bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div class="flex items-center justify-between mb-1">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Spese Mensili Totali</span>
+          <span id="kpiExpenseShare" class="text-xs font-semibold text-slate-500 dark:text-slate-400">73,9% del budget</span>
+        </div>
+        <div id="kpiTotalExpenses" class="text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight mt-1">
+          1.108 €
+        </div>
+        <div class="w-full bg-slate-100 dark:bg-slate-800 h-2 rounded-full mt-3 overflow-hidden">
+          <div id="budgetUsageBar" class="bg-blue-600 h-full rounded-full transition-all duration-300" style="width: 73.9%"></div>
+        </div>
+      </div>
+
+      <!-- Card 3: Tasso di Risparmio -->
+      <div class="print-card bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div class="flex items-center justify-between mb-1">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Tasso di Risparmio</span>
+          <span class="text-xs font-medium text-slate-400">Target ≥ 20%</span>
+        </div>
+        <div id="kpiSavingsRate" class="text-3xl font-extrabold text-emerald-600 dark:text-emerald-400 tracking-tight mt-1">
+          26,1%
+        </div>
+        <p id="kpiRateHint" class="text-xs text-slate-500 dark:text-slate-400 mt-2">
+          Sopra la soglia ideale del 20%
+        </p>
+      </div>
+
+      <!-- Card 4: Proiezione Risparmio Annuale -->
+      <div class="print-card bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div class="flex items-center justify-between mb-1">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Proiezione Risparmio Annuo</span>
+          <span class="text-xs font-medium text-blue-600 dark:text-blue-400">12 mesi</span>
+        </div>
+        <div id="kpiAnnualSavings" class="text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight mt-1">
+          4.704 €
+        </div>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-2">
+          Capitale accumulabile in 1 anno
+        </p>
+      </div>
+    </section>
+
+    <!-- SEZIONE 2: LAYOUT A DUE COLONNE (CONTROLLI SPESE A SINISTRA, GRAFICO & SALVADANAI A DESTRA) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- COLONNA SINISTRA (7 col): BUDGET DISPONIBILE E CATEGORIE DI SPESA -->
+      <div class="lg:col-span-7 space-y-5">
+
+        <!-- Box Budget Mensile di Partenza -->
+        <div class="print-card bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <label for="incomeInput" class="block text-sm font-bold text-slate-900 dark:text-white">
+                Budget Mensile Disponibile (€)
+              </label>
+              <p class="text-xs text-slate-500 dark:text-slate-400">
+                Inserisci il tuo stipendio netto o il tetto mensile che vuoi pianificare
+              </p>
+            </div>
+            <div class="flex items-center gap-2">
+              <div class="relative">
+                <input id="incomeInput" type="number" min="0" step="10" value="1500"
+                  class="w-36 pl-3.5 pr-8 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-right font-bold text-lg text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                <span class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 font-semibold">€</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Intestazione Sezione Voci + Pulsante Nuova Categoria -->
+        <div class="flex items-center justify-between px-1">
+          <div>
+            <h2 class="text-base font-bold text-slate-900 dark:text-white">Ripartizione Voci di Spesa</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Regola con i cursori o digita l'importo esatto</p>
+          </div>
+          <button id="addCategoryBtn" type="button" class="no-print px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-900 dark:bg-slate-800 text-white hover:bg-slate-800 dark:hover:bg-slate-700 border border-slate-700 transition">
+            + Nuova Categoria
+          </button>
+        </div>
+
+        <!-- Contenitore Dinamico Categorie -->
+        <div id="categoriesContainer" class="space-y-4"></div>
+      </div>
+
+      <!-- COLONNA DESTRA (5 col): GRAFICO RIPARTIZIONE, SALVADANAI & BACKUP -->
+      <div class="lg:col-span-5 space-y-5 lg:sticky lg:top-20">
+
+        <!-- Card Grafico Donut Interattivo SVG + Legenda -->
+        <div class="print-card bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-base font-bold text-slate-900 dark:text-white">Distribuzione del Budget</h2>
+            <span id="chartModeLabel" class="text-xs font-medium text-slate-500 dark:text-slate-400">In % sulle entrate</span>
+          </div>
+
+          <div class="flex flex-col sm:flex-row lg:flex-col xl:flex-row items-center gap-6">
+            <!-- Grafico Donut SVG Dinamico -->
+            <div class="relative w-44 h-44 flex-shrink-0">
+              <svg id="donutSvg" viewBox="0 0 120 120" class="w-full h-full -rotate-90"></svg>
+              <div class="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
+                <span class="text-[11px] font-medium text-slate-400 uppercase">Uscite</span>
+                <span id="donutCenterTotal" class="text-lg font-extrabold text-slate-900 dark:text-white">1.108 €</span>
+              </div>
+            </div>
+
+            <!-- Legenda Categorie + Risparmio -->
+            <div id="chartLegend" class="w-full space-y-2.5 text-sm"></div>
+          </div>
+        </div>
+
+        <!-- Card Salvadanai & Fondo Emergenze -->
+        <div class="print-card bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-base font-bold text-slate-900 dark:text-white">Salvadanai e Obiettivi</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Riepilogo automatico degli accantonamenti</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+              Metodo Buckets
+            </span>
+          </div>
+
+          <!-- Box 1: Salvadanaio Spese Annuali -->
+          <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-600 dark:text-slate-300">1. Salvadanaio Spese Annuali (TARI, Auto, Manut.)</span>
+              <span id="sinkingMonthlyTotal" class="text-sm font-bold text-blue-600 dark:text-blue-400">78 € / mese</span>
+            </div>
+            <p id="sinkingItemsList" class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              Include TARI/manutenzioni casa e quota RC/bollo/tagliando auto.
+            </p>
+          </div>
+
+          <!-- Box 2: Fondo Emergenze Target 5.000 € -->
+          <div class="p-3.5 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-900/60 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-emerald-900 dark:text-emerald-300">2. Fondo Emergenze (Obiettivo 5.000 €)</span>
+              <span id="emergencyMonthsBadge" class="text-xs font-bold px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-200">
+                13 mesi
+              </span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 pt-0.5">
+              <div>
+                <label for="emergencySavedInput" class="block text-[11px] text-slate-500 dark:text-slate-400">Già accumulati (€)</label>
+                <input id="emergencySavedInput" type="number" min="0" step="50" value="0"
+                  class="w-full mt-0.5 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              </div>
+              <div>
+                <label for="emergencyTargetInput" class="block text-[11px] text-slate-500 dark:text-slate-400">Obiettivo (€)</label>
+                <input id="emergencyTargetInput" type="number" min="500" step="250" value="5000"
+                  class="w-full mt-0.5 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              </div>
+            </div>
+
+            <div class="w-full bg-emerald-200/60 dark:bg-emerald-950 h-2 rounded-full overflow-hidden">
+              <div id="emergencyProgressBar" class="bg-emerald-600 h-full rounded-full transition-all duration-300" style="width: 0%"></div>
+            </div>
+            <p id="emergencySummaryText" class="text-xs text-slate-600 dark:text-slate-300">
+              Versando <strong>392 €/mese</strong> raggiungerai 5.000 € in <strong>13 mesi</strong>.
+            </p>
+          </div>
+        </div>
+
+        <!-- Card Portabilità, Backup & Esportazione -->
+        <div class="no-print bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-slate-900 dark:text-white">Backup e Portabilità Dati</h2>
+            <span class="text-[11px] text-slate-400">Sync PC ↔ Smartphone</span>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400">
+            I dati restano salvati nel browser di questo dispositivo. Usa JSON per trasferirli tra PC e telefono.
+          </p>
+          <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-2 pt-1">
+            <button id="exportJsonBtn" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-950/70 dark:text-blue-300 dark:hover:bg-blue-900/70 border border-blue-200 dark:border-blue-800 transition">
+              ↓ Esporta JSON
+            </button>
+            <label class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition text-center cursor-pointer">
+              ↑ Importa JSON
+              <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden" />
+            </label>
+            <button id="exportCsvBtn" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition">
+              ↓ Esporta CSV
+            </button>
+            <button id="printBtn" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition">
+              🖨 Stampa / PDF
+            </button>
+          </div>
+          <div class="pt-2 border-t border-slate-100 dark:border-slate-800 flex justify-between items-center">
+            <span id="lastSavedLabel" class="text-[11px] text-slate-400">Salvato automaticamente</span>
+            <button id="resetDefaultBtn" type="button" class="text-xs font-semibold text-rose-600 dark:text-rose-400 hover:underline">
+              Ripristina valori iniziali
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </main>
+
+  <footer class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 text-center text-xs text-slate-400 no-print">
+    App personale per la gestione del budget mensile · Singolo file HTML pronto per GitHub Pages
+  </footer>
+
+  <script>
+    /**
+     * CONFIGURAZIONE INIZIALE PRE-CARICATA DELL'UTENTE
+     */
+    const DEFAULT_PLAN_DATA = {
+      income: 1500,
+      emergencySaved: 0,
+      emergencyTarget: 5000,
+      categories: [
+        {
+          id: 'cat_casa',
+          label: 'Casa e Utenze',
+          color: '#2563eb', // Blu
+          open: true,
+          items: [
+            { id: 'item_affitto', label: 'Affitto', value: 500, min: 0, max: 1200, step: 5, isSinking: false },
+            { id: 'item_condominio', label: 'Spese condominiali', value: 60, min: 0, max: 300, step: 5, isSinking: false },
+            { id: 'item_luce_gpl', label: 'Luce (tariffa mercato libero + doccia casa) + GPL', value: 60, min: 0, max: 250, step: 1, isSinking: false },
+            { id: 'item_tari', label: 'Accantonamento TARI e manutenzioni casa', value: 23, min: 0, max: 100, step: 1, isSinking: true },
+            { id: 'item_fibra', label: 'Fibra Wi-Fi casa e SIM mobile', value: 30, min: 0, max: 100, step: 1, isSinking: false }
+          ]
+        },
+        {
+          id: 'cat_alimentari',
+          label: 'Alimentari e Cura Personale',
+          color: '#16a34a', // Verde
+          open: true,
+          items: [
+            { id: 'item_spesa', label: 'Spesa alimentare (colazione, cena + pranzi weekend)', value: 150, min: 0, max: 500, step: 5, isSinking: false },
+            { id: 'item_igiene', label: 'Igiene personale, farmacia e pulizia casa', value: 20, min: 0, max: 150, step: 1, isSinking: false }
+          ]
+        },
+        {
+          id: 'cat_trasporti',
+          label: 'Trasporti e Auto',
+          color: '#d97706', // Giallo / Ambra
+          open: true,
+          items: [
+            { id: 'item_auto', label: 'Carburante + quota RC, bollo, tagliando e revisione', value: 100, min: 0, max: 400, step: 5, isSinking: true }
+          ]
+        },
+        {
+          id: 'cat_svago',
+          label: 'Sport, Abbonamenti e Svago',
+          color: '#e11d48', // Rosso / Corallo
+          open: true,
+          items: [
+            { id: 'item_palestra', label: 'Palestra, sport e streaming/musica', value: 65, min: 0, max: 250, step: 1, isSinking: false },
+            { id: 'item_uscite', label: 'Uscite, ristoranti e imprevisti', value: 200, min: 0, max: 500, step: 5, isSinking: false }
+          ]
+        }
+      ]
+    };
+
+    const STORAGE_KEY = 'piano_conti_personale_v1';
+    const THEME_KEY = 'piano_conti_theme_v1';
+
+    // Stato globale dell'applicazione
+    let appState = {
+      activeScenarioId: 'base',
+      scenarios: {
+        base: {
+          id: 'base',
+          name: 'Piano Base (1.500 €)',
+          data: JSON.parse(JSON.stringify(DEFAULT_PLAN_DATA))
+        }
+      }
+    };
+
+    // Contesto temporaneo per i modali
+    let currentModalCallback = null;
+    let editingItemContext = null; // { catId, itemId }
+    let selectedNewCatColor = '#2563eb';
+
+    // Utilità formattazione valuta italiana
+    function formatEuro(amount) {
+      return new Intl.NumberFormat('it-IT', {
+        style: 'currency',
+        currency: 'EUR',
+        maximumFractionDigits: amount % 1 === 0 ? 0 : 2
+      }).format(amount);
+    }
+
+    function generateId(prefix = 'id') {
+      return `${prefix}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    }
+
+    // Mostra notifica toast non invasiva
+    let toastTimeout;
+    function showToast(message, isError = false) {
+      const toast = document.getElementById('toast');
+      const toastMsg = document.getElementById('toastMessage');
+      const toastIcon = document.getElementById('toastIcon');
+      toastMsg.textContent = message;
+      toastIcon.textContent = isError ? '!' : '✓';
+      toastIcon.className = isError ? 'text-rose-400 font-bold' : 'text-emerald-400 font-bold';
+
+      toast.classList.remove('translate-y-20', 'opacity-0');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.add('translate-y-20', 'opacity-0');
+      }, 2800);
+    }
+
+    // Persistenza in localStorage
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.scenarios && parsed.activeScenarioId && parsed.scenarios[parsed.activeScenarioId]) {
+            appState = parsed;
+          }
+        }
+      } catch (err) {
+        console.error('Errore lettura localStorage:', err);
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+        const now = new Date();
+        const timeStr = now.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+        document.getElementById('lastSavedLabel').textContent = `Salvato alle ${timeStr}`;
+      } catch (err) {
+        console.error('Errore salvataggio localStorage:', err);
+        showToast('Errore nel salvataggio locale', true);
+      }
+    }
+
+    function getActivePlan() {
+      return appState.scenarios[appState.activeScenarioId].data;
+    }
+
+    // Gestione Tema Chiaro / Scuro
+    function initTheme() {
+      const savedTheme = localStorage.getItem(THEME_KEY);
+      if (savedTheme === 'dark' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.classList.add('dark');
+      }
+      document.getElementById('themeToggle').addEventListener('click', () => {
+        const isDark = document.documentElement.classList.toggle('dark');
+        localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light');
+      });
+    }
+
+    // Gestione Modale Generico (Conferma o Input)
+    function openDialog({ title, description, showInput = false, inputPlaceholder = '', confirmText = 'Conferma', isDanger = false, onConfirm }) {
+      const modal = document.getElementById('customModal');
+      document.getElementById('modalTitle').textContent = title;
+      document.getElementById('modalDescription').textContent = description;
+      const inputWrapper = document.getElementById('modalInputWrapper');
+      const inputEl = document.getElementById('modalInput');
+      const confirmBtn = document.getElementById('modalConfirmBtn');
+
+      if (showInput) {
+        inputWrapper.classList.remove('hidden');
+        inputEl.value = '';
+        inputEl.placeholder = inputPlaceholder;
+      } else {
+        inputWrapper.classList.add('hidden');
+      }
+
+      confirmBtn.textContent = confirmText;
+      confirmBtn.className = isDanger
+        ? 'px-4 py-2 rounded-xl text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 transition'
+        : 'px-4 py-2 rounded-xl text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 transition';
+
+      currentModalCallback = () => {
+        const val = inputEl.value.trim();
+        onConfirm(val);
+        closeDialog();
+      };
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      if (showInput) setTimeout(() => inputEl.focus(), 50);
+    }
+
+    function closeDialog() {
+      const modal = document.getElementById('customModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      currentModalCallback = null;
+    }
+
+    // Render Selettore Scenari / Mesi
+    function renderScenarioSelector() {
+      const select = document.getElementById('scenarioSelect');
+      select.innerHTML = '';
+      Object.values(appState.scenarios).forEach((sc) => {
+        const opt = document.createElement('option');
+        opt.value = sc.id;
+        opt.textContent = sc.name;
+        if (sc.id === appState.activeScenarioId) opt.selected = true;
+        select.appendChild(opt);
+      });
+
+      const deleteBtn = document.getElementById('deleteScenarioBtn');
+      if (appState.activeScenarioId === 'base') {
+        deleteBtn.classList.add('hidden');
+      } else {
+        deleteBtn.classList.remove('hidden');
+      }
+    }
+
+    // Render Categorie e Voci di Spesa
+    function renderCategories() {
+      const plan = getActivePlan();
+      const container = document.getElementById('categoriesContainer');
+      container.innerHTML = '';
+
+      plan.categories.forEach((cat) => {
+        const catTotal = cat.items.reduce((sum, item) => sum + Number(item.value || 0), 0);
+        const catPct = plan.income > 0 ? ((catTotal / plan.income) * 100).toFixed(1) : '0.0';
+
+        const card = document.createElement('div');
+        card.className = 'print-card bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden';
+
+        // Header Categoria
+        const header = document.createElement('div');
+        header.className = 'px-5 py-4 flex items-center justify-between cursor-pointer select-none hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition';
+        header.innerHTML = `
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="w-3.5 h-3.5 rounded-full flex-shrink-0" style="background-color: ${cat.color}"></span>
+            <div class="truncate">
+              <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">${cat.label}</h3>
+              <span class="text-xs text-slate-500 dark:text-slate-400">${cat.items.length} ${cat.items.length === 1 ? 'voce' : 'voci'} · ${catPct}% del budget</span>
+            </div>
+          </div>
+          <div class="flex items-center gap-3 flex-shrink-0">
+            <span class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">${formatEuro(catTotal)}</span>
+            <svg class="w-4 h-4 text-slate-400 transform transition-transform ${cat.open ? 'rotate-180' : ''}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path d="M19 9l-7 7-7-7"></path>
+            </svg>
+          </div>
+        `;
+
+        header.addEventListener('click', () => {
+          cat.open = !cat.open;
+          saveState();
+          renderCategories();
+        });
+
+        card.appendChild(header);
+
+        // Corpo Categoria (Lista Voci)
+        if (cat.open) {
+          const body = document.createElement('div');
+          body.className = 'px-5 pb-4 pt-1 border-t border-slate-100 dark:border-slate-800/80 divide-y divide-slate-100 dark:divide-slate-800/60';
+
+          cat.items.forEach((item) => {
+            const row = document.createElement('div');
+            row.className = 'py-3.5 first:pt-2.5 last:pb-1 space-y-2';
+
+            const topLine = document.createElement('div');
+            topLine.className = 'flex items-center justify-between gap-2';
+
+            const labelWrap = document.createElement('div');
+            labelWrap.className = 'flex items-center gap-2 min-w-0';
+            labelWrap.innerHTML = `
+              <span class="text-sm font-medium text-slate-800 dark:text-slate-200 truncate" title="${item.label}">${item.label}</span>
+              ${item.isSinking ? '<span class="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-300 flex-shrink-0">Salvadanaio</span>' : ''}
+            `;
+
+            const controlsWrap = document.createElement('div');
+            controlsWrap.className = 'flex items-center gap-1.5 flex-shrink-0';
+
+            // Input numerico diretto
+            const numInput = document.createElement('input');
+            numInput.type = 'number';
+            numInput.min = '0';
+            numInput.step = item.step || 1;
+            numInput.value = item.value;
+            numInput.ariaLabel = `Importo per ${item.label}`;
+            numInput.className = 'w-20 px-2 py-1 text-right text-sm font-bold rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500';
+
+            const euroSign = document.createElement('span');
+            euroSign.className = 'text-xs font-semibold text-slate-400';
+            euroSign.textContent = '€';
+
+            // Pulsante modifica voce
+            const editBtn = document.createElement('button');
+            editBtn.type = 'button';
+            editBtn.title = 'Modifica nome o impostazioni voce';
+            editBtn.className = 'no-print p-1.5 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition';
+            editBtn.innerHTML = `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>`;
+            editBtn.addEventListener('click', () => openItemModal(cat.id, item));
+
+            // Pulsante elimina voce
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.title = 'Elimina voce';
+            delBtn.className = 'no-print p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition';
+            delBtn.innerHTML = `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"></path></svg>`;
+            delBtn.addEventListener('click', () => {
+              openDialog({
+                title: 'Elimina voce',
+                description: `Vuoi rimuovere "${item.label}" da ${cat.label}?`,
+                confirmText: 'Elimina',
+                isDanger: true,
+                onConfirm: () => {
+                  cat.items = cat.items.filter((i) => i.id !== item.id);
+                  saveState();
+                  renderAll();
+                  showToast('Voce eliminata');
+                }
+              });
+            });
+
+            controlsWrap.append(numInput, euroSign, editBtn, delBtn);
+            topLine.append(labelWrap, controlsWrap);
+
+            // Slider range
+            const sliderLine = document.createElement('div');
+            sliderLine.className = 'no-print flex items-center gap-3';
+            const slider = document.createElement('input');
+            slider.type = 'range';
+            slider.min = item.min || 0;
+            slider.max = Math.max(item.max || 300, item.value);
+            slider.step = item.step || 1;
+            slider.value = item.value;
+            slider.style.setProperty('--thumb-color', cat.color);
+            slider.className = 'w-full';
+
+            // Sincronizzazione bidirezionale Slider <-> Input Numerico
+            slider.addEventListener('input', (e) => {
+              const val = Number(e.target.value);
+              item.value = val;
+              numInput.value = val;
+              updateDashboardMetrics();
+              // Aggiorna subtotale categoria nell'header senza ricostruire il DOM
+              const updatedCatTotal = cat.items.reduce((s, i) => s + Number(i.value || 0), 0);
+              const updatedCatPct = plan.income > 0 ? ((updatedCatTotal / plan.income) * 100).toFixed(1) : '0.0';
+              header.querySelector('span.text-base').textContent = formatEuro(updatedCatTotal);
+              header.querySelector('span.text-xs').textContent = `${cat.items.length} ${cat.items.length === 1 ? 'voce' : 'voci'} · ${updatedCatPct}% del budget`;
+            });
+
+            slider.addEventListener('change', () => {
+              saveState();
+            });
+
+            numInput.addEventListener('input', (e) => {
+              const val = Math.max(0, Number(e.target.value) || 0);
+              item.value = val;
+              if (val > Number(slider.max)) {
+                slider.max = val;
+              }
+              slider.value = val;
+              updateDashboardMetrics();
+              const updatedCatTotal = cat.items.reduce((s, i) => s + Number(i.value || 0), 0);
+              const updatedCatPct = plan.income > 0 ? ((updatedCatTotal / plan.income) * 100).toFixed(1) : '0.0';
+              header.querySelector('span.text-base').textContent = formatEuro(updatedCatTotal);
+              header.querySelector('span.text-xs').textContent = `${cat.items.length} ${cat.items.length === 1 ? 'voce' : 'voci'} · ${updatedCatPct}% del budget`;
+              saveState();
+            });
+
+            sliderLine.appendChild(slider);
+            row.append(topLine, sliderLine);
+            body.appendChild(row);
+          });
+
+          // Footer categoria: Aggiungi voce / Elimina categoria
+          const catFooter = document.createElement('div');
+          catFooter.className = 'no-print pt-3 mt-1 flex items-center justify-between';
+
+          const addItemBtn = document.createElement('button');
+          addItemBtn.type = 'button';
+          addItemBtn.className = 'text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1';
+          addItemBtn.textContent = '+ Aggiungi voce';
+          addItemBtn.addEventListener('click', () => openItemModal(cat.id, null));
+
+          catFooter.appendChild(addItemBtn);
+
+          if (plan.categories.length > 1) {
+            const delCatBtn = document.createElement('button');
+            delCatBtn.type = 'button';
+            delCatBtn.className = 'text-xs font-medium text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition';
+            delCatBtn.textContent = 'Elimina categoria';
+            delCatBtn.addEventListener('click', () => {
+              openDialog({
+                title: 'Elimina categoria',
+                description: `Sei sicuro di voler eliminare l'intera categoria "${cat.label}" e tutte le sue voci?`,
+                confirmText: 'Elimina categoria',
+                isDanger: true,
+                onConfirm: () => {
+                  plan.categories = plan.categories.filter((c) => c.id !== cat.id);
+                  saveState();
+                  renderAll();
+                  showToast('Categoria eliminata');
+                }
+              });
+            });
+            catFooter.appendChild(delCatBtn);
+          }
+
+          body.appendChild(catFooter);
+          card.appendChild(body);
+        }
+
+        container.appendChild(card);
+      });
+    }
+
+    // Aggiornamento Metriche KPI, Grafico Donut e Salvadanai
+    function updateDashboardMetrics() {
+      const plan = getActivePlan();
+      const income = Number(plan.income || 0);
+
+      let totalExpenses = 0;
+      let sinkingTotal = 0;
+      const sinkingNames = [];
+
+      const categorySlices = plan.categories.map((cat) => {
+        const sum = cat.items.reduce((acc, item) => {
+          const v = Number(item.value || 0);
+          if (item.isSinking && v > 0) {
+            sinkingTotal += v;
+            sinkingNames.push(`${item.label} (${v} €)`);
+          }
+          return acc + v;
+        }, 0);
+        totalExpenses += sum;
+        return {
+          label: cat.label,
+          color: cat.color,
+          value: sum
+        };
+      });
+
+      const netSavings = income - totalExpenses;
+      const savingsRate = income > 0 ? (netSavings / income) * 100 : 0;
+      const expenseShare = income > 0 ? (totalExpenses / income) * 100 : 0;
+      const annualSavings = netSavings * 12;
+
+      // Aggiorna KPI Cards
+      const kpiNetEl = document.getElementById('kpiNetSavings');
+      const kpiRateEl = document.getElementById('kpiSavingsRate');
+      const badgeEl = document.getElementById('savingsBadge');
+      const rateHintEl = document.getElementById('kpiRateHint');
+
+      kpiNetEl.textContent = formatEuro(netSavings);
+      kpiRateEl.textContent = `${savingsRate.toFixed(1)}%`;
+      document.getElementById('kpiTotalExpenses').textContent = formatEuro(totalExpenses);
+      document.getElementById('kpiExpenseShare').textContent = `${expenseShare.toFixed(1)}% del budget`;
+      document.getElementById('kpiAnnualSavings').textContent = formatEuro(annualSavings);
+
+      // Barra avanzamento budget
+      const usageBar = document.getElementById('budgetUsageBar');
+      usageBar.style.width = `${Math.min(100, Math.max(0, expenseShare))}%`;
+
+      // Indicatori visivi Tasso di Risparmio (Verde >= 20%, Ambra 10-19.9%, Rosso < 10%)
+      if (savingsRate >= 20) {
+        kpiNetEl.className = 'text-3xl font-extrabold text-emerald-600 dark:text-emerald-400 tracking-tight mt-1';
+        kpiRateEl.className = 'text-3xl font-extrabold text-emerald-600 dark:text-emerald-400 tracking-tight mt-1';
+        badgeEl.textContent = 'Ottimo (≥ 20%)';
+        badgeEl.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400';
+        rateHintEl.textContent = 'Obiettivo risparmio ≥ 20% raggiunto';
+        usageBar.className = 'bg-emerald-500 h-full rounded-full transition-all duration-300';
+      } else if (savingsRate >= 10) {
+        kpiNetEl.className = 'text-3xl font-extrabold text-amber-600 dark:text-amber-400 tracking-tight mt-1';
+        kpiRateEl.className = 'text-3xl font-extrabold text-amber-600 dark:text-amber-400 tracking-tight mt-1';
+        badgeEl.textContent = 'Equilibrato (10-19%)';
+        badgeEl.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300';
+        rateHintEl.textContent = 'Buon margine, vicino al 20% ideale';
+        usageBar.className = 'bg-amber-500 h-full rounded-full transition-all duration-300';
+      } else {
+        kpiNetEl.className = 'text-3xl font-extrabold text-rose-600 dark:text-rose-400 tracking-tight mt-1';
+        kpiRateEl.className = 'text-3xl font-extrabold text-rose-600 dark:text-rose-400 tracking-tight mt-1';
+        badgeEl.textContent = netSavings < 0 ? 'In deficit' : 'Attenzione (< 10%)';
+        badgeEl.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-400';
+        rateHintEl.textContent = netSavings < 0 ? 'Le spese superano il budget disponibile' : 'Margine di sicurezza ridotto';
+        usageBar.className = 'bg-rose-600 h-full rounded-full transition-all duration-300';
+      }
+
+      // Aggiorna Salvadanai e Fondo Emergenze
+      document.getElementById('sinkingMonthlyTotal').textContent = `${formatEuro(sinkingTotal)} / mese`;
+      document.getElementById('sinkingItemsList').textContent =
+        sinkingNames.length > 0
+          ? `Voci accantonate: ${sinkingNames.join(' · ')}`
+          : 'Nessuna voce contrassegnata come accantonamento annuale.';
+
+      const savedAlready = Number(plan.emergencySaved || 0);
+      const targetEmergency = Math.max(500, Number(plan.emergencyTarget || 5000));
+      const remainingEmergency = Math.max(0, targetEmergency - savedAlready);
+      const progressPct = Math.min(100, (savedAlready / targetEmergency) * 100);
+
+      document.getElementById('emergencyProgressBar').style.width = `${progressPct}%`;
+      const badgeMonths = document.getElementById('emergencyMonthsBadge');
+      const summaryEmergency = document.getElementById('emergencySummaryText');
+
+      if (remainingEmergency === 0) {
+        badgeMonths.textContent = 'Completato!';
+        summaryEmergency.innerHTML = `Obiettivo di <strong>${formatEuro(targetEmergency)}</strong> già raggiunto!`;
+      } else if (netSavings <= 0) {
+        badgeMonths.textContent = '∞ mesi';
+        summaryEmergency.innerHTML = `Aumenta il risparmio mensile positivo per accumulare i <strong>${formatEuro(remainingEmergency)}</strong> mancanti.`;
+      } else {
+        const monthsNeeded = Math.ceil(remainingEmergency / netSavings);
+        badgeMonths.textContent = `${monthsNeeded} ${monthsNeeded === 1 ? 'mese' : 'mesi'}`;
+        summaryEmergency.innerHTML = `Versando <strong>${formatEuro(netSavings)}/mese</strong> raggiungerai ${formatEuro(targetEmergency)} in <strong>${monthsNeeded} ${monthsNeeded === 1 ? 'mese' : 'mesi'}</strong>.`;
+      }
+
+      // Aggiorna Grafico Donut SVG e Legenda
+      renderDonutChart(categorySlices, netSavings, totalExpenses, income);
+    }
+
+    function renderDonutChart(categorySlices, netSavings, totalExpenses, income) {
+      const svg = document.getElementById('donutSvg');
+      const legend = document.getElementById('chartLegend');
+      document.getElementById('donutCenterTotal').textContent = formatEuro(totalExpenses);
+
+      svg.innerHTML = '';
+      legend.innerHTML = '';
+
+      const slices = [...categorySlices];
+      if (netSavings > 0) {
+        slices.push({
+          label: 'Risparmio Netto',
+          color: '#10b981',
+          value: netSavings,
+          isSaving: true
+        });
+      }
+
+      const baseTotal = Math.max(income, totalExpenses);
+      const radius = 44;
+      const circumference = 2 * Math.PI * radius;
+      let accumulatedOffset = 0;
+
+      if (baseTotal <= 0) {
+        const emptyCircle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        emptyCircle.setAttribute('cx', '60');
+        emptyCircle.setAttribute('cy', '60');
+        emptyCircle.setAttribute('r', radius);
+        emptyCircle.setAttribute('fill', 'none');
+        emptyCircle.setAttribute('stroke', '#cbd5e1');
+        emptyCircle.setAttribute('stroke-width', '16');
+        svg.appendChild(emptyCircle);
+        return;
+      }
+
+      slices.forEach((slice) => {
+        if (slice.value <= 0) return;
+        const pct = slice.value / baseTotal;
+        const dashLength = pct * circumference;
+
+        const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        circle.setAttribute('cx', '60');
+        circle.setAttribute('cy', '60');
+        circle.setAttribute('r', radius);
+        circle.setAttribute('fill', 'none');
+        circle.setAttribute('stroke', slice.color);
+        circle.setAttribute('stroke-width', '16');
+        circle.setAttribute('stroke-dasharray', `${Math.max(0, dashLength - 1.2)} ${circumference}`);
+        circle.setAttribute('stroke-dashoffset', -accumulatedOffset);
+        circle.classList.add('transition-all', 'duration-300');
+        svg.appendChild(circle);
+
+        accumulatedOffset += dashLength;
+
+        // Elemento Legenda
+        const itemPct = income > 0 ? ((slice.value / income) * 100).toFixed(1) : '0.0';
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-2';
+        row.innerHTML = `
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="w-2.5 h-2.5 rounded-full flex-shrink-0" style="background-color: ${slice.color}"></span>
+            <span class="text-xs font-medium text-slate-700 dark:text-slate-300 truncate">${slice.label}</span>
+          </div>
+          <div class="text-xs font-bold text-slate-900 dark:text-white flex-shrink-0">
+            ${formatEuro(slice.value)} <span class="font-normal text-slate-400">(${itemPct}%)</span>
+          </div>
+        `;
+        legend.appendChild(row);
+      });
+    }
+
+    // Modale Aggiungi / Modifica Voce
+    function openItemModal(catId, itemObj) {
+      editingItemContext = { catId, itemId: itemObj ? itemObj.id : null };
+      const modal = document.getElementById('itemModal');
+      document.getElementById('itemModalTitle').textContent = itemObj ? 'Modifica Voce di Spesa' : 'Nuova Voce di Spesa';
+      document.getElementById('itemNameInput').value = itemObj ? itemObj.label : '';
+      document.getElementById('itemValueInput').value = itemObj ? itemObj.value : 25;
+      document.getElementById('itemMaxInput').value = itemObj ? itemObj.max : 300;
+      document.getElementById('itemIsSinkingInput').checked = itemObj ? Boolean(itemObj.isSinking) : false;
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      setTimeout(() => document.getElementById('itemNameInput').focus(), 50);
+    }
+
+    function closeItemModal() {
+      const modal = document.getElementById('itemModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      editingItemContext = null;
+    }
+
+    // Render completo dell'interfaccia
+    function renderAll() {
+      const plan = getActivePlan();
+      document.getElementById('incomeInput').value = plan.income;
+      document.getElementById('emergencySavedInput').value = plan.emergencySaved || 0;
+      document.getElementById('emergencyTargetInput').value = plan.emergencyTarget || 5000;
+
+      renderScenarioSelector();
+      renderCategories();
+      updateDashboardMetrics();
+    }
+
+    // Inizializzazione Event Listeners
+    function bindEvents() {
+      // Modale generico
+      document.getElementById('modalCancelBtn').addEventListener('click', closeDialog);
+      document.getElementById('modalConfirmBtn').addEventListener('click', () => {
+        if (currentModalCallback) currentModalCallback();
+      });
+      document.getElementById('modalInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && currentModalCallback) {
+          e.preventDefault();
+          currentModalCallback();
+        }
+      });
+
+      // Input Budget Mensile
+      document.getElementById('incomeInput').addEventListener('input', (e) => {
+        const plan = getActivePlan();
+        plan.income = Math.max(0, Number(e.target.value) || 0);
+        updateDashboardMetrics();
+        saveState();
+      });
+
+      // Input Fondo Emergenze
+      document.getElementById('emergencySavedInput').addEventListener('input', (e) => {
+        const plan = getActivePlan();
+        plan.emergencySaved = Math.max(0, Number(e.target.value) || 0);
+        updateDashboardMetrics();
+        saveState();
+      });
+
+      document.getElementById('emergencyTargetInput').addEventListener('input', (e) => {
+        const plan = getActivePlan();
+        plan.emergencyTarget = Math.max(100, Number(e.target.value) || 5000);
+        updateDashboardMetrics();
+        saveState();
+      });
+
+      // Scenari / Mesi
+      document.getElementById('scenarioSelect').addEventListener('change', (e) => {
+        appState.activeScenarioId = e.target.value;
+        saveState();
+        renderAll();
+        showToast(`Scenario attivo: ${appState.scenarios[appState.activeScenarioId].name}`);
+      });
+
+      document.getElementById('newScenarioBtn').addEventListener('click', () => {
+        openDialog({
+          title: 'Salva nuovo mese o scenario',
+          description: 'Crea una copia del piano corrente per tracciare un mese specifico (es. "Dicembre 2026") o testare un budget alternativo.',
+          showInput: true,
+          inputPlaceholder: 'Es. Dicembre 2026',
+          confirmText: 'Crea copia',
+          onConfirm: (name) => {
+            const finalName = name || `Copia ${Object.keys(appState.scenarios).length + 1}`;
+            const newId = generateId('sc');
+            appState.scenarios[newId] = {
+              id: newId,
+              name: finalName,
+              data: JSON.parse(JSON.stringify(getActivePlan()))
+            };
+            appState.activeScenarioId = newId;
+            saveState();
+            renderAll();
+            showToast(`Creato scenario "${finalName}"`);
+          }
+        });
+      });
+
+      document.getElementById('deleteScenarioBtn').addEventListener('click', () => {
+        if (appState.activeScenarioId === 'base') return;
+        const scName = appState.scenarios[appState.activeScenarioId].name;
+        openDialog({
+          title: 'Elimina scenario',
+          description: `Vuoi eliminare definitivamente "${scName}"?`,
+          confirmText: 'Elimina',
+          isDanger: true,
+          onConfirm: () => {
+            delete appState.scenarios[appState.activeScenarioId];
+            appState.activeScenarioId = 'base';
+            saveState();
+            renderAll();
+            showToast('Scenario eliminato');
+          }
+        });
+      });
+
+      // Modale Voce
+      document.getElementById('itemModalCancel').addEventListener('click', closeItemModal);
+      document.getElementById('itemForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (!editingItemContext) return;
+        const plan = getActivePlan();
+        const cat = plan.categories.find((c) => c.id === editingItemContext.catId);
+        if (!cat) return;
+
+        const label = document.getElementById('itemNameInput').value.trim();
+        const value = Math.max(0, Number(document.getElementById('itemValueInput').value) || 0);
+        const max = Math.max(value, Number(document.getElementById('itemMaxInput').value) || 300);
+        const isSinking = document.getElementById('itemIsSinkingInput').checked;
+
+        if (!label) return;
+
+        if (editingItemContext.itemId) {
+          const item = cat.items.find((i) => i.id === editingItemContext.itemId);
+          if (item) {
+            item.label = label;
+            item.value = value;
+            item.max = max;
+            item.isSinking = isSinking;
+          }
+          showToast('Voce aggiornata');
+        } else {
+          cat.items.push({
+            id: generateId('item'),
+            label,
+            value,
+            min: 0,
+            max,
+            step: 1,
+            isSinking
+          });
+          showToast('Nuova voce aggiunta');
+        }
+
+        closeItemModal();
+        saveState();
+        renderAll();
+      });
+
+      // Modale Categoria
+      document.getElementById('addCategoryBtn').addEventListener('click', () => {
+        document.getElementById('catNameInput').value = '';
+        const modal = document.getElementById('catModal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        setTimeout(() => document.getElementById('catNameInput').focus(), 50);
+      });
+
+      document.getElementById('catModalCancel').addEventListener('click', () => {
+        const modal = document.getElementById('catModal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      });
+
+      document.querySelectorAll('#colorPickerGroup button').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          selectedNewCatColor = btn.dataset.color;
+          document.querySelectorAll('#colorPickerGroup button').forEach((b) => {
+            b.className = b.className.replace(/ring-2 ring-offset-2 ring-\S+ dark:ring-offset-slate-900/g, '').trim();
+          });
+          btn.classList.add('ring-2', 'ring-offset-2', 'ring-blue-600', 'dark:ring-offset-slate-900');
+        });
+      });
+
+      document.getElementById('catForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const label = document.getElementById('catNameInput').value.trim();
+        if (!label) return;
+        const plan = getActivePlan();
+        plan.categories.push({
+          id: generateId('cat'),
+          label,
+          color: selectedNewCatColor,
+          open: true,
+          items: [
+            { id: generateId('item'), label: 'Nuova spesa', value: 20, min: 0, max: 300, step: 1, isSinking: false }
+          ]
+        });
+        const modal = document.getElementById('catModal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        saveState();
+        renderAll();
+        showToast('Categoria creata');
+      });
+
+      // Esportazione JSON
+      document.getElementById('exportJsonBtn').addEventListener('click', () => {
+        const dataStr = JSON.stringify(appState, null, 2);
+        const blob = new Blob([dataStr], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const dateTag = new Date().toISOString().slice(0, 10);
+        a.href = url;
+        a.download = `piano-conti-backup-${dateTag}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Backup JSON scaricato');
+      });
+
+      // Importazione JSON
+      document.getElementById('importJsonInput').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          try {
+            const imported = JSON.parse(event.target.result);
+            if (imported && imported.scenarios && imported.activeScenarioId) {
+              appState = imported;
+              saveState();
+              renderAll();
+              showToast('Backup importato con successo');
+            } else {
+              showToast('File JSON non valido', true);
+            }
+          } catch (err) {
+            showToast('Errore durante la lettura del file JSON', true);
+          }
+          e.target.value = '';
+        };
+        reader.readAsText(file);
+      });
+
+      // Esportazione CSV
+      document.getElementById('exportCsvBtn').addEventListener('click', () => {
+        const sc = appState.scenarios[appState.activeScenarioId];
+        const plan = sc.data;
+        const rows = [['Scenario', 'Categoria', 'Voce di Spesa', 'Importo Mensile (€)', 'Importo Annuale (€)', 'Tipo']];
+
+        plan.categories.forEach((cat) => {
+          cat.items.forEach((item) => {
+            rows.push([
+              `"${sc.name.replace(/"/g, '""')}"`,
+              `"${cat.label.replace(/"/g, '""')}"`,
+              `"${item.label.replace(/"/g, '""')}"`,
+              item.value,
+              item.value * 12,
+              item.isSinking ? 'Accantonamento Annuale' : 'Spesa Corrente'
+            ]);
+          });
+        });
+
+        const totalExp = plan.categories.reduce((s, c) => s + c.items.reduce((si, i) => si + Number(i.value || 0), 0), 0);
+        rows.push([]);
+        rows.push(['Riepilogo', 'Budget Mensile', '', plan.income, plan.income * 12, '']);
+        rows.push(['Riepilogo', 'Totale Uscite', '', totalExp, totalExp * 12, '']);
+        rows.push(['Riepilogo', 'Risparmio Netto', '', plan.income - totalExp, (plan.income - totalExp) * 12, '']);
+
+        const csvContent = '\uFEFF' + rows.map((r) => r.join(';')).join('\n');
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `piano-conti-${sc.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('File CSV esportato');
+      });
+
+      // Stampa / PDF
+      document.getElementById('printBtn').addEventListener('click', () => {
+        window.print();
+      });
+
+      // Ripristina valori iniziali
+      document.getElementById('resetDefaultBtn').addEventListener('click', () => {
+        openDialog({
+          title: 'Ripristina valori iniziali',
+          description: 'Vuoi riportare il piano corrente ai tuoi valori predefiniti (1.500 € budget, 1.108 € spese, 392 € risparmio)?',
+          confirmText: 'Ripristina',
+          isDanger: true,
+          onConfirm: () => {
+            appState.scenarios[appState.activeScenarioId].data = JSON.parse(JSON.stringify(DEFAULT_PLAN_DATA));
+            saveState();
+            renderAll();
+            showToast('Valori iniziali ripristinati');
+          }
+        });
+      });
+    }
+
+    // Avvio Applicazione
+    window.addEventListener('DOMContentLoaded', () => {
+      initTheme();
+      loadState();
+      bindEvents();
+      renderAll();
+    });
+  </script>
+</body>
+</html>
